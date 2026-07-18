@@ -2695,7 +2695,8 @@ static inline void walt_try_to_wake_up(struct task_struct *p)
 	wallclock = sched_ktime_clock();
 	update_task_ravg(rq_curr_locked(rq), rq, TASK_UPDATE, wallclock, 0);
 	update_task_ravg(p, rq, TASK_WAKE, wallclock, 0);
-	note_task_waking(p, wallclock);
+	if (p != rq->curr)
+		note_task_waking(p, wallclock);
 	rq_unlock_irqrestore(rq, &rf);
 
 	rcu_read_lock();
@@ -2755,6 +2756,12 @@ try_to_wake_up(struct task_struct *p, unsigned int state, int wake_flags,
 		success = 1;
 		cpu = task_cpu(p);
 		trace_sched_waking(p);
+		/*
+		 * Skip walt_try_to_wake_up() here: p == current == rq->curr in
+		 * this fast path, so there is no scheduling transition for WALT
+		 * to account, and calling it would reacquire rq->lock, negating
+		 * the lock-free wakeup optimization from 997c85f9317d.
+		 */
 		p->state = TASK_RUNNING;
 		trace_sched_wakeup(p);
 		goto out;
