@@ -1211,7 +1211,7 @@ static int32_t afe_callback(struct apr_client_data *data, void *priv)
 				       __func__, data->payload_size);
 				return -EINVAL;
 			}
-			printk(KERN_DEBUG "[MIUS] mi ultrasound afe afe cb");
+			pr_debug("[MIUS] mi ultrasound afe afe cb");
 			mius_process_apr_payload(data->payload);
 		} else
 			pr_err("[EXPORT_SYMBOLLUS]: payload ptr is Invalid");
