@@ -662,6 +662,7 @@ EXPORT_SYMBOL(scm_is_secure_device);
 
 #ifdef CONFIG_ARM64
 
+#if IS_ENABLED(CONFIG_QCOM_QHEE_ENABLE_MEM_PROTECTION)
 #define TZ_HLOS_NOTIFY_CORE_KERNEL_BOOTUP 0x7
 static int scm_mem_protection_init_do_qrks(void)
 {
@@ -703,7 +704,6 @@ static int scm_mem_protection_init_do_qrks(void)
  * Return non-zero for failure.
  */
 #define TZ_RTIC_ENABLE_MEM_PROTECTION	0x4
-#if IS_ENABLED(CONFIG_QCOM_QHEE_ENABLE_MEM_PROTECTION)
 static int __init scm_mem_protection_init(void)
 {
 	struct scm_desc desc = {0};

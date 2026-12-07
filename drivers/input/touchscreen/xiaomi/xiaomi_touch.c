@@ -82,10 +82,7 @@ static long xiaomi_touch_dev_ioctl(struct file *file, unsigned int cmd,
 			break;
 		}
 		if (buf[0] == Touch_Debug_Level && !pdata->debug_log) {
-			if (buf[1] == 1)
-				mi_log_level = TOUCH_NOTICE;
-			else
-				mi_log_level = TOUCH_INFO;
+			/* Debug logging is disabled */
 		} else {
 			buf[0] = touch_data->setModeValue(buf[0], buf[1]);
 			/* The vendor setModeValue HAL returns ioctl's status. */
