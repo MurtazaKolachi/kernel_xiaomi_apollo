@@ -1842,6 +1842,62 @@ static int bq2597x_set_present(struct bq2597x *bq, bool present)
 	return 0;
 }
 
+static void bq2597x_check_and_reinit(struct bq2597x *bq)
+{
+	int ret;
+	u8 reg0b = 0;
+	u8 reg05 = 0;
+	bool needs_reinit = false;
+	bool read_reg05 = false;
+
+	mutex_lock(&bq->data_lock);
+
+	ret = bq2597x_read_byte(bq, BQ2597X_REG_0B, &reg0b);
+	if (ret)
+		goto out;
+
+	/*
+	 * bq2597x_init_device() disables the watchdog; if WATCHDOG_DIS is
+	 * cleared or WD_TIMEOUT_FLAG is set, the chip underwent a POR reset.
+	 */
+	if (!(reg0b & BQ2597X_WATCHDOG_DIS_MASK) ||
+	    (reg0b & BQ2597X_WD_TIMEOUT_FLAG_MASK))
+		needs_reinit = true;
+
+	/*
+	 * Guard against AC_OVP reverting to its 6.5V POR default (0x07),
+	 * which trips VBUS OVP whenever PD/PPS/QC ramps above 6.5V.
+	 */
+	if (!needs_reinit && bq->cfg &&
+	    bq->cfg->ac_ovp_th != BQ2597X_AC_OVP_6P5V) {
+		ret = bq2597x_read_byte(bq, BQ2597X_REG_05, &reg05);
+		read_reg05 = !ret;
+		if (!ret && (reg05 & BQ2597X_AC_OVP_MASK) == 0x07)
+			needs_reinit = true;
+	}
+
+	if (needs_reinit) {
+		if (!read_reg05)
+			bq2597x_read_byte(bq, BQ2597X_REG_05, &reg05);
+		bq_err("Register reset detected (reg0b=0x%02X, reg05=0x%02X), reinitializing\n",
+		       reg0b, reg05);
+		bq2597x_init_device(bq);
+		bq->charge_enabled = false;
+		bq->prev_fault = 0;
+		bq->bat_ovp_fault = false;
+		bq->bat_ocp_fault = false;
+		bq->bus_ovp_fault = false;
+		bq->bus_ocp_fault = false;
+		bq->bat_therm_fault = false;
+		bq->bus_therm_fault = false;
+		bq->bat_therm_alarm = false;
+		bq->bus_therm_alarm = false;
+	}
+
+out:
+	mutex_unlock(&bq->data_lock);
+}
+
 static ssize_t bq2597x_show_registers(struct device *dev,
 				      struct device_attribute *attr, char *buf)
 {
@@ -2126,6 +2182,8 @@ static int bq2597x_charger_set_property(struct power_supply *psy,
 
 	switch (prop) {
 	case POWER_SUPPLY_PROP_CHARGING_ENABLED:
+		if (val->intval)
+			bq2597x_check_and_reinit(bq);
 		bq2597x_enable_charge(bq, val->intval);
 		bq2597x_check_charge_enabled(bq, &bq->charge_enabled);
 		bq_info("POWER_SUPPLY_PROP_CHARGING_ENABLED: %s\n",
@@ -2135,6 +2193,7 @@ static int bq2597x_charger_set_property(struct power_supply *psy,
 		bq2597x_set_present(bq, !!val->intval);
 		break;
 	case POWER_SUPPLY_PROP_TI_SET_BUS_PROTECTION_FOR_QC3:
+		bq2597x_check_and_reinit(bq);
 		bq2597x_set_bus_protection(bq, val->intval);
 		break;
 	default:
@@ -2298,6 +2357,8 @@ static void bq2597x_check_fault_status(struct bq2597x *bq)
 	u8 flag = 0;
 	u8 stat = 0;
 
+	bq2597x_check_and_reinit(bq);
+
 	mutex_lock(&bq->data_lock);
 
 	ret = bq2597x_read_byte(bq, BQ2597X_REG_10, &stat);
@@ -2359,7 +2420,6 @@ static irqreturn_t bq2597x_charger_interrupt(int irq, void *dev_id)
 			disable_irq_nosync(irq);
 			bq->irq_disabled = true;
 		}
-		bq->irq_waiting = false;
 		mutex_unlock(&bq->irq_complete);
 		return IRQ_HANDLED;
 	}
@@ -2594,18 +2654,23 @@ static int bq2597x_resume(struct device *dev)
 {
 	struct i2c_client *client = to_i2c_client(dev);
 	struct bq2597x *bq = i2c_get_clientdata(client);
+	bool handle_irq = false;
 
+	bq2597x_check_and_reinit(bq);
+	bq2597x_enable_adc(bq, true);
 	mutex_lock(&bq->irq_complete);
 	bq->resume_completed = true;
-	if (bq->irq_waiting) {
+	if (bq->irq_disabled) {
 		bq->irq_disabled = false;
 		enable_irq(client->irq);
-		mutex_unlock(&bq->irq_complete);
-		//bq2597x_charger_interrupt(client->irq, bq);
-	} else {
-		mutex_unlock(&bq->irq_complete);
 	}
-	bq2597x_enable_adc(bq, true);
+	if (bq->irq_waiting) {
+		bq->irq_waiting = false;
+		handle_irq = true;
+	}
+	mutex_unlock(&bq->irq_complete);
+	if (handle_irq)
+		bq2597x_charger_interrupt(client->irq, bq);
 	power_supply_changed(bq->fc2_psy);
 	bq_err("Resume successfully!");
 
