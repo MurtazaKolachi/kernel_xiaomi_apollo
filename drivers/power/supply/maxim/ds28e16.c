@@ -128,10 +128,11 @@ short Read_RomID(unsigned char *RomID)
 	unsigned char i;
 	unsigned char crc = 0x00;
 
-	/*if (flag_mi_romid == 2) {
-		memcpy(RomID, mi_romid, 8);
+	if (flag_mi_romid) {
+		if (RomID != mi_romid)
+			memcpy(RomID, mi_romid, 8);
 		return DS_TRUE;
-	}*/
+	}
 
 	if ((ow_reset()) != 0) {
 		ds_err("Failed to reset ds28e16!\n");
@@ -144,9 +145,12 @@ short Read_RomID(unsigned char *RomID)
 	for (i = 0; i < 8; i++)
 		RomID[i] = read_byte();
 
-	ds_info("RomID = %02x,%02x,%02x,%02x,%02x,%02x,%02x,%02x\n", RomID[0],
+	ds_dbg("RomID = %02x,%02x,%02x,%02x,%02x,%02x,%02x,%02x\n", RomID[0],
 		RomID[1], RomID[2], RomID[3], RomID[4], RomID[5], RomID[6],
 		RomID[7]);
+
+	if (RomID[0] == 0x00 || RomID[0] == 0xff)
+		return DS_FALSE;
 
 	crc = crc_low_first(RomID, 7);
 	ds_dbg("crc_low_first = %02x\n", crc);
@@ -156,7 +160,8 @@ short Read_RomID(unsigned char *RomID)
 			flag_mi_romid = 1;
 		else
 			flag_mi_romid = 2;
-		memcpy(mi_romid, RomID, 8);
+		if (RomID != mi_romid)
+			memcpy(mi_romid, RomID, 8);
 		return DS_TRUE;
 	} else {
 		return DS_FALSE;
@@ -368,10 +373,10 @@ int DS28E16_cmd_readStatus(unsigned char *data)
 	int len_byte = 1;
 	int read_len = 7;
 
-	/*if (flag_mi_status) {
+	if (flag_mi_status) {
 		memcpy(data, mi_status, 8);
 		return DS_TRUE;
-	}*/
+	}
 
 	last_result_byte = RESULT_FAIL_NONE;
 	/*
@@ -969,6 +974,7 @@ static int verify_get_property(struct power_supply *psy,
 {
 	struct ds28e16_data *data = power_supply_get_drvdata(psy);
 	unsigned char pagedata[16] = { 0x00 };
+	unsigned char romid[8] = { 0x00 };
 	unsigned char buf[50];
 	int ret;
 #ifdef CONFIG_FACTORY_BUILD
@@ -977,7 +983,7 @@ static int verify_get_property(struct power_supply *psy,
 
 	switch (psp) {
 	case POWER_SUPPLY_PROP_VERIFY_MODEL_NAME:
-		ret = Read_RomID(mi_romid);
+		ret = Read_RomID(romid);
 		if (ret == DS_TRUE)
 			val->strval = "ds28e16";
 		else
@@ -993,24 +999,24 @@ static int verify_get_property(struct power_supply *psy,
 		val->intval = pagenumber;
 		break;
 	case POWER_SUPPLY_PROP_ROMID:
-		ret = Read_RomID(mi_romid);
-		ds_err("get RomID = %02x,%02x,%02x,%02x,%02x,%02x,%02x,%02x\n",
-		       mi_romid[0], mi_romid[1], mi_romid[2], mi_romid[3],
-		       mi_romid[4], mi_romid[5], mi_romid[6], mi_romid[7]);
-		memcpy(val->arrayval, mi_romid, 8);
+		ret = Read_RomID(romid);
+		ds_dbg("get RomID = %02x,%02x,%02x,%02x,%02x,%02x,%02x,%02x\n",
+		       romid[0], romid[1], romid[2], romid[3],
+		       romid[4], romid[5], romid[6], romid[7]);
+		memcpy(val->arrayval, romid, 8);
 		if (ret != DS_TRUE)
 			return -EAGAIN;
 		break;
 	case POWER_SUPPLY_PROP_CHIP_OK:
-		ret = Read_RomID(mi_romid);
-		ds_err("get chip_ok read RomID = %02x,%02x,%02x,%02x,%02x,%02x,%02x,%02x\n",
-		       mi_romid[0], mi_romid[1], mi_romid[2], mi_romid[3],
-		       mi_romid[4], mi_romid[5], mi_romid[6], mi_romid[7]);
+		ret = Read_RomID(romid);
+		ds_dbg("get chip_ok read RomID = %02x,%02x,%02x,%02x,%02x,%02x,%02x,%02x\n",
+		       romid[0], romid[1], romid[2], romid[3],
+		       romid[4], romid[5], romid[6], romid[7]);
 #ifdef CONFIG_FACTORY_BUILD
-		ds_err("CONFIG_FACTORY_BUILD, chip_ok_flag=%d.\n",
+		ds_dbg("CONFIG_FACTORY_BUILD, chip_ok_flag=%d.\n",
 		       chip_ok_flag);
-		if ((mi_romid[0] == 0x9f) && (mi_romid[6] == 0x04) &&
-		    ((mi_romid[5] & 0xf0) == 0xf0)) {
+		if (ret == DS_TRUE && (romid[0] == 0x9f) && (romid[6] == 0x04) &&
+		    ((romid[5] & 0xf0) == 0xf0)) {
 			val->intval = true;
 			if (data->factory_enable)
 				chip_ok_flag = true;
@@ -1020,8 +1026,8 @@ static int verify_get_property(struct power_supply *psy,
 			val->intval = false;
 		}
 #else
-		if ((mi_romid[0] == 0x9f) && (mi_romid[6] == 0x04) &&
-		    ((mi_romid[5] & 0xf0) == 0xf0))
+		if (ret == DS_TRUE && (romid[0] == 0x9f) && (romid[6] == 0x04) &&
+		    ((romid[5] & 0xf0) == 0xf0))
 			val->intval = true;
 		else
 			val->intval = false;
