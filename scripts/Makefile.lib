@@ -312,6 +312,12 @@ dtc-tmp = $(subst $(comma),_,$(dot-target).dts.tmp)
 #----------------------------------------------------------------------------
 ifneq ($(MKDTBO_EXT),)
 MKDTBO = $(MKDTBO_EXT)
+else ifneq ($(shell command -v mkdtboimg 2>/dev/null),)
+MKDTBO = mkdtboimg
+else ifneq ($(wildcard $(abspath $(srctree)/../../../system/libufdt/utils/src/mkdtboimg.py)),)
+# Inside an Android tree mkdtboimg is not on the hermetic PATH; use the
+# in-tree AOSP script instead.
+MKDTBO = python3 $(abspath $(srctree)/../../../system/libufdt/utils/src/mkdtboimg.py)
 else
 MKDTBO = mkdtboimg
 endif
