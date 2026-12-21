@@ -203,24 +203,9 @@ def scan_arch_kbuild(verbose, arch_asm_kbuild, asm_generic_kbuild, arch_include_
         mandatory_pre_list.append(match.group(1))
         continue
 
-  # Mandatory headers need to be generated if they are not already generated.
-  comb_list = generic_list + generated_list + arch_include_uapi_list
-  mandatory_list = [x for x in mandatory_pre_list if x not in comb_list]
-  if verbose:
-    print("generic")
-    for x in generic_list:
-      print(x)
-    print("generated")
-    for x in generated_list:
-      print(x)
-    print("mandatory")
-    for x in mandatory_list:
-      print(x)
-    print("arch_include_uapi_list")
-    for x in arch_include_uapi_list:
-      print(x)
-
-  return (generated_list, generic_list, mandatory_list)
+  # Bionic already provides all Android-17-matched asm/* headers; do not export
+  # kernel 4.19 asm/* wrappers that shadow Bionic UAPI headers.
+  return ([], [], [])
 
 
 def gen_arch_headers(
@@ -482,6 +467,141 @@ def find_out(verbose, module_dir, prefix, rel_glob, excludes, outs):
   return error_count
 
 
+# Only export kernel-only UAPI headers and QCOM-extended UAPI headers from
+# include/uapi so stale Linux 4.19 generic headers do not shadow Android 17
+# Bionic's UAPI headers (e.g. asm-generic/posix_types.h, linux/time*.h, etc.).
+EXPORTED_INCLUDE_UAPI = {
+    'drm/drm.h',
+    'drm/drm_fourcc.h',
+    'drm/drm_mode.h',
+    'drm/i810_drm.h',
+    'drm/mga_drm.h',
+    'drm/msm_drm.h',
+    'drm/msm_drm_pp.h',
+    'drm/r128_drm.h',
+    'drm/savage_drm.h',
+    'drm/sde_drm.h',
+    'drm/sis_drm.h',
+    'drm/via_drm.h',
+    'linux/akm09970.h',
+    'linux/b1lli.h',
+    'linux/batterydata-interface.h',
+    'linux/bcache.h',
+    'linux/bpfilter.h',
+    'linux/cm4000_cs.h',
+    'linux/coda_psdev.h',
+    'linux/dlm_netlink.h',
+    'linux/dma-buf.h',
+    'linux/drv8846.h',
+    'linux/esoc_ctrl.h',
+    'linux/fips_status.h',
+    'linux/flat.h',
+    'linux/gigaset_dev.h',
+    'linux/hbtp_input.h',
+    'linux/hysdn_if.h',
+    'linux/if_cablemodem.h',
+    'linux/if_frad.h',
+    'linux/ion.h',
+    'linux/ipa_qmi_service_v01.h',
+    'linux/ipx.h',
+    'linux/isdn.h',
+    'linux/isdn_divertif.h',
+    'linux/isdn_ppp.h',
+    'linux/isdnif.h',
+    'linux/lightnvm.h',
+    'linux/mdss_rotator.h',
+    'linux/meye.h',
+    'linux/mic_common.h',
+    'linux/mic_ioctl.h',
+    'linux/mmc/core.h',
+    'linux/mmc/mmc.h',
+    'linux/msm_dsps.h',
+    'linux/msm_ion.h',
+    'linux/msm_ipa.h',
+    'linux/msm_kgsl.h',
+    'linux/msm_mdp.h',
+    'linux/msm_mdp_ext.h',
+    'linux/msm_npu.h',
+    'linux/msm_rmnet.h',
+    'linux/msm_rotator.h',
+    'linux/n_r3964.h',
+    'linux/netfilter/xt_HARDIDLETIMER.h',
+    'linux/nfc/nfcinfo.h',
+    'linux/nfsd/nfsfh.h',
+    'linux/okl4-link-shbuf.h',
+    'linux/okl4-vipc.h',
+    'linux/qbg-profile.h',
+    'linux/qbg.h',
+    'linux/qbt_handler.h',
+    'linux/qcedev.h',
+    'linux/qcota.h',
+    'linux/qg-profile.h',
+    'linux/qg.h',
+    'linux/qrng.h',
+    'linux/qseecom.h',
+    'linux/raw.h',
+    'linux/reiserfs_fs.h',
+    'linux/reiserfs_xattr.h',
+    'linux/rmnet_data.h',
+    'linux/rmnet_ipa_fd_ioctl.h',
+    'linux/sdla.h',
+    'linux/slatecom_interface.h',
+    'linux/smcinvoke.h',
+    'linux/sockev.h',
+    'linux/spcom.h',
+    'linux/spss_utils.h',
+    'linux/sysstats.h',
+    'linux/tc_act/tc_ipt.h',
+    'linux/usb/f_accessory.h',
+    'linux/usb/f_mtp.h',
+    'linux/usb/usb_ctrl_qti.h',
+    'linux/v4l2-controls.h',
+    'linux/videodev2.h',
+    'linux/vm_bms.h',
+    'linux/wanrouter.h',
+    'linux/wil6210_uapi.h',
+    'linux/wimax.h',
+    'linux/wimax/i2400m.h',
+    'media/msm_cam_sensor.h',
+    'media/msm_camera.h',
+    'media/msm_camsensor_sdk.h',
+    'media/msm_cvp_private.h',
+    'media/msm_cvp_utils.h',
+    'media/msm_fd.h',
+    'media/msm_jpeg.h',
+    'media/msm_jpeg_dma.h',
+    'media/msm_media_info.h',
+    'media/msm_sde_rotator.h',
+    'media/msm_vidc.h',
+    'media/msm_vidc_private.h',
+    'media/msm_vidc_utils.h',
+    'media/msmb_camera.h',
+    'media/msmb_generic_buf_mgr.h',
+    'media/msmb_isp.h',
+    'media/msmb_ispif.h',
+    'media/msmb_pproc.h',
+    'media/radio-iris-commands.h',
+    'media/radio-iris.h',
+    'media/synx.h',
+    'misc/cxl.h',
+    'misc/wigig_sensing_uapi.h',
+    'rdma/cxgb3-abi.h',
+    'rdma/i40iw-abi.h',
+    'rdma/ib_user_cm.h',
+    'rdma/nes-abi.h',
+    'scsi/cxlflash_ioctl.h',
+    'scsi/scsi_ioctl.h',
+    'scsi/sg.h',
+    'scsi/ufs/ioctl.h',
+    'scsi/ufs/ufs.h',
+    'sound/asound.h',
+    'sound/compress_offload.h',
+    'sound/compress_params.h',
+    'video/msm_hdmi_hdcp_mgr.h',
+    'video/msm_hdmi_modes.h',
+}
+
+
 def gen_blueprints(
     verbose, header_arch, gen_dir, arch_asm_kbuild, asm_generic_kbuild, module_dir,
     rel_arch_asm_kbuild, rel_asm_generic_kbuild, arch_include_uapi, techpack_include_uapi):
@@ -528,14 +648,8 @@ def gen_blueprints(
   arch_src = os.path.join(arch_prefix, rel_glob)
   techpack_src = os.path.join('techpack/*',generic_prefix, '*',rel_glob)
 
-  # Excluded sources, architecture specific.
   exclude_srcs = []
-
-  if header_arch == "arm":
-    exclude_srcs = ['linux/a.out.h']
-
-  if header_arch == "arm64":
-    exclude_srcs = ['linux/a.out.h', 'linux/kvm_para.h']
+  arch_exclude_srcs = []
 
   # Scan the arch_asm_kbuild file for files that need to be generated and those
   # that are generic (i.e., need to be wrapped).
@@ -543,15 +657,17 @@ def gen_blueprints(
   (generated_list, generic_list, mandatory_list) = scan_arch_kbuild(verbose,
 					arch_asm_kbuild, asm_generic_kbuild, arch_include_uapi)
 
-  generic_out = []
+  raw_generic_out = []
   error_count += find_out(
-      verbose, module_dir, generic_prefix, rel_glob, exclude_srcs, generic_out)
+      verbose, module_dir, generic_prefix, rel_glob, exclude_srcs, raw_generic_out)
+  generic_out = [h for h in raw_generic_out if h in EXPORTED_INCLUDE_UAPI]
 
   arch_out = []
-  error_count += find_out(
-      verbose, module_dir, arch_prefix, rel_glob, None, arch_out)
 
-  techpack_out = [x.split('include/uapi/')[1] for x in techpack_include_uapi]
+  seen_outs = set(generic_out) | set(arch_out)
+  techpack_out = sorted(
+      {x.split('include/uapi/')[1] for x in techpack_include_uapi} - seen_outs
+  )
 
   if error_count != 0:
     return error_count
@@ -579,10 +695,12 @@ def gen_blueprints(
     f.write(']\n')
     f.write('\n')
 
-    if exclude_srcs:
+    if exclude_srcs or arch_exclude_srcs:
       f.write('gen_headers_exclude_srcs_%s = [\n' % header_arch)
       for h in exclude_srcs:
         f.write('    "%s",\n' % os.path.join(generic_prefix, h))
+      for h in arch_exclude_srcs:
+        f.write('    "%s",\n' % os.path.join(arch_prefix, h))
       f.write(']\n')
       f.write('\n')
 
@@ -701,14 +819,14 @@ def gen_blueprints(
     f.write('        "--headers_install $(location %s) " +\n' % headers_install_sh)
     f.write('        "--unifdef $(location %s) " +\n' % unifdef)
     f.write('        "--include_uapi $(locations %s)",\n' % generic_src)
-    f.write('    out: ["linux/version.h"] + gen_headers_out_%s,\n' % header_arch)
+    f.write('    out: gen_headers_out_%s,\n' % header_arch)
     f.write('}\n')
 
     return 0
 
 def parse_bp_for_headers(file_name, headers):
   parsing_headers = False
-  pattern = re.compile("gen_headers_out_[a-zA-Z0-9]+\s*=\s*\[\s*")
+  pattern = re.compile(r"gen_headers_out_[a-zA-Z0-9]+\s*=\s*\[\s*")
   with open(file_name, 'r') as f:
     for line in f:
       line = line.strip()
@@ -791,8 +909,8 @@ def gen_headers(
 
   error_count = 0
 
-  if not gen_version_h(verbose, gen_dir, version_makefile):
-    error_count += 1
+  # Do not emit linux/version.h so Bionic's linux/version.h matches Bionic's
+  # Android 17 UAPI headers (e.g. linux/socket.h sockaddr_storage).
 
   error_count += gen_arch_headers(
       verbose, gen_dir, arch_asm_kbuild, asm_generic_kbuild, arch_syscall_tool, arch_syscall_tbl ,arch_include_uapi)
@@ -803,18 +921,19 @@ def gen_headers(
       module_dir, 'arch', header_arch, 'include', 'uapi') + os.sep
 
   for h in include_uapi:
+    if not h.startswith(uapi_include_prefix):
+      continue
+    if h[len(uapi_include_prefix):] not in EXPORTED_INCLUDE_UAPI:
+      continue
     if not run_headers_install(
         verbose, gen_dir, headers_install, unifdef,
         uapi_include_prefix, h):
       error_count += 1
 
-  for h in arch_include_uapi:
-    if not run_headers_install(
-        verbose, gen_dir, headers_install, unifdef,
-        arch_uapi_include_prefix, h):
-      error_count += 1
-
-  for h in techpack_include_uapi:
+  for h in sorted(
+      techpack_include_uapi,
+      key=lambda p: (1 if '/techpack/camera-xiaomi-cas/' in p else 0, p),
+  ):
     techpack_uapi_include_prefix = os.path.join(h.split('/include/uapi')[0], 'include', 'uapi') + os.sep
     if not run_headers_install(
         verbose, gen_dir, headers_install, unifdef,
