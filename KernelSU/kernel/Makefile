@@ -21,38 +21,9 @@ endif
 MDIR    := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 
 # ===== preinit runner =====
-KSU_UAPI_INC := $(objtree)/usr/include
-ifneq ($(wildcard $(KSU_UAPI_INC)/linux/unistd.h),)
-ksu-y += preinit/preinit.o preinit/blob.o
-
-KSU_RUNNER_CFLAGS := $(CLANG_FLAGS) -std=gnu11 -Os -Wall \
-	-nostdinc -isystem $(shell $(CC) -print-file-name=include) \
-	-I$(KSU_KERNEL_DIR)/preinit/runner/nolibc -I$(KSU_UAPI_INC) \
-	-I$(KSU_KERNEL_DIR)/include \
-	-ffreestanding -fno-stack-protector -fno-pic -fno-pie \
-	-fno-asynchronous-unwind-tables -fno-unwind-tables \
-	-ffunction-sections -fdata-sections
-
-quiet_cmd_ksu_runner = RUNNER  $@
-      cmd_ksu_runner = $(CC) $(KSU_RUNNER_CFLAGS) -c -o $@.o $< && \
-		$(LD) -static -nostdlib -e _start --gc-sections -s -o $@ $@.o && \
-		rm -f $@.o
-
-$(obj)/preinit/runner.elf: $(KSU_KERNEL_DIR)/preinit/runner/runner.c \
-		$(wildcard $(KSU_KERNEL_DIR)/preinit/runner/nolibc/*.h \
-			   $(KSU_KERNEL_DIR)/preinit/runner/nolibc/sys/*.h \
-			   $(KSU_KERNEL_DIR)/include/uapi/*.h) FORCE
-	$(call if_changed,ksu_runner)
-
-targets += preinit/runner.elf
-
-$(obj)/preinit/blob.o: $(obj)/preinit/runner.elf
-asflags-y += -DKSU_PREINIT_RUNNER_BIN=\"$(abspath $(obj)/preinit/runner.elf)\"
-
-else
-$(warning -- KernelSU: $(KSU_UAPI_INC) not found, preinit disabled)
+# Disabled on kernel 4.19: preinit runner swaps PID 1 (/system/bin/init selinux_setup)
+# and targets modern Linux UAPI (>= 5.2). Keep KSU_NO_PREINIT matching branch 17.
 ccflags-y += -DKSU_NO_PREINIT
-endif
 # ===== end preinit runner =====
 
 REPO_OWNER  := SukiSU-Nova

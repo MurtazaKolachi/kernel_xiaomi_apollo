@@ -12,7 +12,14 @@
 
 #include "../sys.h"
 
+/* linux/mount.h only exists in UAPI since Linux 5.2; on older kernels
+ * (e.g. 4.19) the MS_* mount flags live in linux/fs.h.
+ */
+#if defined(__has_include) && __has_include(<linux/mount.h>)
 #include <linux/mount.h>
+#else
+#include <linux/fs.h>
+#endif
 
 /*
  * int mount(const char *source, const char *target,
